@@ -32,3 +32,4 @@
 - Agreement numbering uses the highest number in the explicitly selected personal series and the loaded shared register; automatic saves may only advance that series, so editing historical or colleague agreements cannot replace it.
 - Pipeline expiry is display-only via pipeline-visibility.ts, using the signing activity timestamp (legacy fallback: first version in the current signed run), so subsequent edits do not restart the window or affect planning/status.
 - Payment terms use betalningsvillkor.ts across editor, print and audit; PDF replaces only explicitly edited terms on a located readable row and refuses export on failure, preserving immutable originals and avoiding silent mismatches.
+- Bilaga 1 page layout (row height, font size, page splits) is computed by bilaga1-layout.ts for both the PDF and the print view; it only scales presentation and never touches calculate(), so the object list and cost summary stay together.

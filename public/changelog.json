@@ -1,5 +1,13 @@
 [
   {
+    "datum": "2026-11-30-bilaga1",
+    "rubrik": "Snyggare sidbrytning i Bilaga 1",
+    "punkter": [
+      "Objektlistan och kostnadssammanfattningen hålls ihop på en sida – raderna anpassas efter antalet objekt.",
+      "Mycket långa listor delas jämnt, och sammanfattningen hamnar aldrig ensam på ett eget blad."
+    ]
+  },
+  {
     "datum": "2026-11-26-betalningstid",
     "rubrik": "Justerbar betalningstid",
     "punkter": [

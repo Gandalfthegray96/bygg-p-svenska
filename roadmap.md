@@ -44,6 +44,7 @@
 - [x] Mapp-import av PDF-avtal med sållning (klara / granska / ej avtal)
 
 ## Klart
+- [x] Bilaga 1: objektlista och sammanfattning på samma sida, anpassad radhöjd, ingen ensam sammanfattning.
 - [x] Tydligare visuellt lyft av översikten, kompaktare mobilnyckeltal och mörkgrön toppmeny utan att flytta sparknappar eller ändra kalkyl.
 - [x] Objekt-fält: Tillverkningsnummer, Fabrikat, Besiktningsnummer
 - [x] Manuellt slutpris-fält (justeringsfält enligt kalkylmallen väntar på bygget ovan)

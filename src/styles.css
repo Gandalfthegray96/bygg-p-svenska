@@ -265,6 +265,9 @@
 .doc-table .r { text-align: right; }
 .doc-sum { width: 60%; margin-left: auto; }
 .doc-sum .b td { font-weight: 700; border-top: 2px solid var(--doc-line); }
+.doc-b1 .doc-table { font-size: var(--b1-fs, 9pt); margin-top: var(--b1-gap, 8mm); }
+.doc-b1 .doc-table th, .doc-b1 .doc-table td { padding: var(--b1-pad, 3pt) 3pt; }
+.doc-b1 .doc-sum, .doc-b1 .doc-table tr { break-inside: avoid; page-break-inside: avoid; }
 .doc-cover { background-size: 100% 100%; padding: 0; }
 .doc-cover-text { position: absolute; left: 20mm; top: 64mm; width: 90mm; }
 .doc-tagline { color: var(--doc-blue); font-size: 26pt; font-weight: 700; line-height: 1.1; margin: 0 0 6mm; background: var(--doc-paper); }

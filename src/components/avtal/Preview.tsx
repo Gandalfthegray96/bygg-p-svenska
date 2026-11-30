@@ -3,6 +3,8 @@ const header = { url: "/pdf/avtal-header.jpg" };
 import { KLAUSULER, klausulText } from "@/lib/klausuler";
 import { type Avtal, calculate, fmtKr, rabattText } from "@/lib/kalkyl";
 import { betalningsrad } from "@/lib/betalningsvillkor";
+import type { CSSProperties } from "react";
+import { bilaga1Print } from "@/lib/bilaga1-layout";
 
 // Bilaga 2 – Prislista 2026 Q2 (fasta listpriser, påverkar inte kalkylen)
 const PRISLISTA: [string, string][] = [
@@ -14,6 +16,13 @@ const PRISLISTA: [string, string][] = [
   ["Utryckningskostnad jour (avtalskund)", "6 405,00 kr"],
   ["Utryckningskostnad jour (ej avtalskund)", "9 150,00 kr"],
 ];
+
+// Bilaga 1 krymper typsnitt och radavstånd efter antalet rader så att objektlistan ryms på ett blad.
+function b1Style(a: Avtal, visits: number): CSSProperties {
+  const sum = a.avtalsform === "lopande" ? 3 : 1 + (a.show.visit ? visits : 0) + (a.show.year ? 1 : 0) + (a.show.total5 ? 1 : 0);
+  const p = bilaga1Print(a.rows.length, sum);
+  return { "--b1-fs": `${p.fs}pt`, "--b1-pad": `${p.pad}pt`, "--b1-gap": `${p.gap}mm` } as CSSProperties;
+}
 
 function Field({ label, value, wide }: { label: string; value?: string | number; wide?: boolean }) {
   return (
@@ -150,7 +159,7 @@ export function Preview({ a }: { a: Avtal }) {
       )}
 
       {/* Bilaga 1 – placeras före signatursidan */}
-      <section className="doc-page">
+      <section className="doc-page doc-b1" style={b1Style(a, k.visits.length)}>
         <PageHead a={a} page="Bilaga 1" />
         <h2>Bilaga 1. Kostnad</h2>
         <div className="doc-grid">

@@ -6,6 +6,7 @@ import { type Avtal, calculate, rabattText } from "@/lib/kalkyl";
 import { KLAUSULER, klausulText, sidaAndrad } from "./klausuler";
 import { attachmentBytes } from "./bilagor";
 import { betalningsrad } from "./betalningsvillkor";
+import { bilaga1Layout, B1_BOTTOM, B1_KEEP_ROWS, B1_TOP } from "./bilaga1-layout";
 
 // Arial-kompatibelt typsnitt (Liberation Sans, samma mått som Arial) för ifyllda fält
 let arialBytes: ArrayBuffer | undefined;
@@ -26,7 +27,7 @@ function fill(form: PDFForm, values: Record<string, string>) {
 // Bilaga 1 – ritas som utskriftsfliken ("Utskrift") i er Excel-kalkylmall:
 // sidhuvud med logga, kund/offertnr/projekt, tabell Objekt/Antal, totalt antal,
 // servicetillfällen per år och kostnader. Tillv.nr/fabrikat visas inte här.
-async function bilaga1(a: Avtal): Promise<PDFDocument> {
+export async function bilaga1(a: Avtal): Promise<PDFDocument> {
   const c = a.customer;
   const k = calculate(a);
   const doc = await PDFDocument.create();
@@ -39,7 +40,17 @@ async function bilaga1(a: Avtal): Promise<PDFDocument> {
   const banner = await doc.embedPage(mall.getPage(2), { left: 0, right: W, bottom: 687, top: H });
   const footer = await doc.embedPage(mall.getPage(2), { left: 0, right: W, bottom: 50, top: 101 });
   const dark = rgb(0.23, 0.23, 0.23), white = rgb(1, 1, 1), black = rgb(0, 0, 0);
-  const wA = 330, wB = 110, x0 = (W - wA - wB) / 2, xB = x0 + wA, xEnd = xB + wB, rh = 19.5, fs = 11;
+  const wA = 330, wB = 110, x0 = (W - wA - wB) / 2, xB = x0 + wA;
+  // Raderna i sammanfattningen bestäms först, så att bladets radhöjd kan anpassas till innehållet.
+  const lopande = a.avtalsform === "lopande";
+  const lines: [string, number][] = [];
+  if (!lopande) {
+    if (a.show.visit) for (const v of k.visits) lines.push([k.visits.length > 1 ? `Kostnad servicetillfälle ${v.k} (exkl. moms):` : "Kostnad per servicetillfälle (exkl. moms):", v.perVisit]);
+    if (a.show.year) lines.push(["Kostnad per år (exkl. moms):", k.perYear]);
+    if (a.show.total5) lines.push(["Kostnad 5 år garantiservice (exkl. moms):", k.total5]);
+  }
+  const headLines = [c.bestallare, c.coverTitle].filter(Boolean);
+  const { rh, fs, sumH } = bilaga1Layout(a.rows.length, headLines.length, 2 + (lopande ? 1 : lines.length));
 
   let page = doc.addPage([W, H]);
   let y = 0, sida = 0;
@@ -57,7 +68,7 @@ async function bilaga1(a: Avtal): Promise<PDFDocument> {
     lab("Datum:", 335, 647); val(c.datum, 345, 647);
     lab("Sida:", 487, 659); val(sida > 1 ? `Bilaga 1 (${sida})` : "Bilaga 1", 497, 659);
     lab("Rev.", 487, 647); val(c.rev, 497, 647);
-    y = 615;
+    y = B1_TOP;
   };
   doc.removePage(0); newPage();
 
@@ -65,29 +76,31 @@ async function bilaga1(a: Avtal): Promise<PDFDocument> {
   const txt = (s: string, x: number, w: number, align: "left" | "center" | "right", f = font, color = black) => {
     const v = fit(s, f, w - 6), tw = f.widthOfTextAtSize(v, fs);
     const tx = align === "left" ? x + 3 : align === "right" ? x + w - 3 - tw : x + (w - tw) / 2;
-    page.drawText(v, { x: tx, y: y - rh + 6, size: fs, font: f, color });
+    page.drawText(v, { x: tx, y: y - rh + (rh - fs * 0.72) / 2, size: fs, font: f, color });
   };
   const cell = (x: number, w: number, fill?: typeof dark) =>
     page.drawRectangle({ x, y: y - rh, width: w, height: rh, ...(fill ? { color: fill } : {}), borderColor: black, borderWidth: 0.6 });
 
+  const tableHead = () => { cell(x0, wA, dark); cell(xB, wB, dark); txt("Objekt", x0, wA, "left", bold, white); txt("Antal", xB, wB, "center", bold, white); y -= rh; };
   page.drawText("Bilaga 1. Kostnad", { x: x0, y: y - 14, size: 12, font: bold }); y -= rh * 1.6;
-  for (const l of [c.bestallare, c.coverTitle]) { if (l) { txt(l, x0, wA + wB, "left", bold); y -= rh; } }
+  for (const l of headLines) { txt(l, x0, wA + wB, "left", bold); y -= rh; }
   y -= rh;
-  cell(x0, wA, dark); cell(xB, wB, dark); txt("Objekt", x0, wA, "left", bold, white); txt("Antal", xB, wB, "center", bold, white); y -= rh;
-  for (const r of a.rows) {
-    if (y - rh < 125) { newPage(); }
-    cell(x0, wA); cell(xB, wB); txt(r.name || "", x0, wA, "left"); txt(String(r.qty), xB, wB, "center"); y -= rh;
-  }
-  if (y - rh * 9 < 125) newPage();
-  cell(x0, wA, dark); cell(xB, wB); txt("Totalt antal objekt:", x0, wA, "right", bold, white); txt(String(k.totalQty), xB, wB, "center", boldIt); y -= rh * 3;
-  cell(x0, wA, dark); cell(xB, wB); txt("Antal servicetillfällen per år:", x0, wA, "right", bold, white); txt(String(k.maxVisits), xB, wB, "center"); y -= rh * 3;
+  tableHead();
+  let onPage = 0;
+  const nextPage = () => { newPage(); tableHead(); onPage = 0; };
+  a.rows.forEach((r, i) => {
+    const left = a.rows.length - i;
+    if (y - rh < B1_BOTTOM - 0.001) nextPage();
+    // De sista objektraderna följer med sammanfattningen så att den aldrig hamnar ensam på ett blad.
+    else if (onPage > 0 && left <= B1_KEEP_ROWS && y - left * rh - sumH < B1_BOTTOM - 0.001) nextPage();
+    cell(x0, wA); cell(xB, wB); txt(r.name || "", x0, wA, "left"); txt(String(r.qty), xB, wB, "center"); y -= rh; onPage++;
+  });
+  if (y - sumH < B1_BOTTOM - 0.001) nextPage();
+  cell(x0, wA, dark); cell(xB, wB); txt("Totalt antal objekt:", x0, wA, "right", bold, white); txt(String(k.totalQty), xB, wB, "center", boldIt); y -= rh;
+  cell(x0, wA, dark); cell(xB, wB); txt("Antal servicetillfällen per år:", x0, wA, "right", bold, white); txt(String(k.maxVisits), xB, wB, "center"); y -= rh * 1.5;
 
   const kr = (n: number) => new Intl.NumberFormat("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " kr";
-  const lines: [string, number][] = [];
-  if (a.avtalsform === "lopande") { y -= 4; txt(`Faktureras löpande enligt prislista med ${a.rabattTim} % avtalsrabatt på timpriset.`, x0, wA + wB, "left", bold); return doc; }
-  if (a.show.visit) for (const v of k.visits) lines.push([k.visits.length > 1 ? `Kostnad servicetillfälle ${v.k} (exkl. moms):` : "Kostnad per servicetillfälle (exkl. moms):", v.perVisit]);
-  if (a.show.year) lines.push(["Kostnad per år (exkl. moms):", k.perYear]);
-  if (a.show.total5) lines.push(["Kostnad 5 år garantiservice (exkl. moms):", k.total5]);
+  if (lopande) { txt(`Faktureras löpande enligt prislista med ${a.rabattTim} % avtalsrabatt på timpriset.`, x0, wA + wB, "left", bold); return doc; }
   for (const [l, v] of lines) { cell(x0, wA, dark); cell(xB, wB); txt(l, x0, wA, "right", bold, white); txt(kr(v), xB, wB, "right"); y -= rh; }
   return doc;
 }
