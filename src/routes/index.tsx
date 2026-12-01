@@ -557,7 +557,7 @@ function App() {
                             <ChevronDown size={16} className="text-muted-foreground" />
                           </span>
                           <span className="block w-full truncate text-sm font-semibold text-foreground">{row.name || "Namnlöst objekt"}{row.qty > 1 && <span className="font-normal text-muted-foreground"> × {row.qty}</span>}</span>
-                          <span className="block text-xs tabular-nums text-muted-foreground">{row.minutes} min/besök · {row.visits} besök/år</span>
+                          <span className="block text-xs tabular-nums text-muted-foreground">{row.minutes} min/besök · {row.visits} besök/år{row.visits === 1 && k.maxVisits > 1 ? ` · Besök ${row.besokNr && row.besokNr <= k.maxVisits ? row.besokNr : 1}` : ""}</span>
                           <span className="rounded-md bg-accent px-2.5 py-1 text-sm font-semibold tabular-nums text-accent-foreground">{fmtKr(rowPrice)}</span>
                         </button>
                       </div>
@@ -586,6 +586,17 @@ function App() {
                         <NumField label="Servicetid/st (min)" value={row.minutes} onChange={(n) => updateRow(row.id, { minutes: n })} />
                         <NumField label="Besök per år" value={row.visits} min={1} max={12} onChange={(n) => updateRow(row.id, { visits: n })} />
                       </div>
+                      {row.visits === 1 && k.maxVisits > 1 && (
+                        <div className="mt-2" role="group" aria-label="Utförs vid besök">
+                          <span className="mb-1 block text-xs font-medium text-muted-foreground">Utförs vid</span>
+                          <div className="flex flex-wrap gap-2">
+                            {Array.from({ length: k.maxVisits }, (_, n) => n + 1).map((n) => {
+                              const on = (row.besokNr && row.besokNr <= k.maxVisits ? row.besokNr : 1) === n;
+                              return <Button key={n} type="button" size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => updateRow(row.id, { besokNr: n })}>Besök {n}</Button>;
+                            })}
+                          </div>
+                        </div>
+                      )}
                       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <TextField label="Tillverkningsnummer" value={row.mfgNo} onChange={(v) => updateRow(row.id, { mfgNo: v })} />
                         <TextField label="Fabrikat" value={row.make} onChange={(v) => updateRow(row.id, { make: v })} />
@@ -627,6 +638,17 @@ function App() {
                     <TextField label="Utjämning per besök (kr)" value={a.adjust} placeholder="T.ex. 150 eller -893" onChange={(v) => setA((p) => ({ ...p, adjust: v }))} />
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">Rabatten gäller bara arbetet, inte framkörningen. Skriv ett minus framför för att dra av, t.ex. -893 eller -1,50. Utjämningen läggs på varje servicebesök.</p>
+                  {k.visits.length > 1 && (
+                    <>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        {k.visits.map((v) => (
+                          <TextField key={v.k} label={`Utjämning besök ${v.k} (kr)`} value={a.adjustBesok?.[String(v.k)] ?? ""} placeholder={a.adjust.trim() || "Samma som ovan"}
+                            onChange={(val) => setA((p) => ({ ...p, adjustBesok: { ...(p.adjustBesok ?? {}), [String(v.k)]: val } }))} />
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs text-muted-foreground">Fyll i om ett besök ska ha en egen utjämning. Tomt fält använder utjämningen ovan.</p>
+                    </>
+                  )}
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <NumField label="Prislista: rabatt timpriser (%)" value={a.rabattTim} onChange={(n) => setA((p) => ({ ...p, rabattTim: Math.min(100, n) }))} />
                     <NumField label="Prislista: rabatt material (%)" value={a.rabattMaterial} onChange={(n) => setA((p) => ({ ...p, rabattMaterial: Math.min(100, n) }))} />
@@ -662,7 +684,7 @@ function App() {
                             [`Framkörning (${v.trips} × ${fmtKr(a.tripFee)})`, fmtKr(v.travel)],
                             ["Arbete brutto", fmtKr(v.laborGross)],
                             ...(a.discount > 0 ? [[`Rabatt ${fmtNum(a.discount)} %`, `−${fmtKr(v.laborGross - v.laborNet)}`]] : []),
-                            ...(k.adjust !== 0 ? [["Utjämning", (k.adjust > 0 ? "+" : "−") + fmtKr(Math.abs(k.adjust))]] : []),
+                            ...(v.adjust !== 0 ? [["Utjämning", (v.adjust > 0 ? "+" : "−") + fmtKr(Math.abs(v.adjust))]] : []),
                           ].map(([l, val]) => (
                             <div key={l} className="flex items-baseline justify-between"><dt className="text-muted-foreground">{l}</dt><dd className="font-medium text-foreground">{val}</dd></div>
                           ))}

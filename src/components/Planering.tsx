@@ -3,7 +3,7 @@ import { Check, MapPin, Search, TrendingUp, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { fmtPct, getSettings } from "@/lib/foretag-settings";
 import { Button } from "@/components/ui/button";
-import { type Avtal, calculate, fmtKr, indexera, lonsamhet, normalizeAvtal } from "@/lib/kalkyl";
+import { type Avtal, calculate, fmtKr, indexera, lonsamhet, normalizeAvtal, rowInVisit } from "@/lib/kalkyl";
 import { indexeraBatch, loadStore, setPlanering, type CustomerFolder, type Filial, type Planering as Plan } from "@/lib/avtal-store";
 import { FILIALER, KVARTAL_VECKOR, filialFor, foreslaVeckor, gissaFilial, kvartal } from "@/lib/planering";
 
@@ -17,7 +17,7 @@ function rows(store: Record<string, CustomerFolder>): Row[] {
     if (!v || v.status !== "signerat" || f.uppsagd) continue;
     const a = normalizeAvtal(v.data);
     const c = calculate(a);
-    const visits = c.visits.map((x) => ({ hours: x.hours, trips: x.trips, objekt: a.rows.filter((r) => r.visits >= x.k).reduce((s, r) => s + r.qty, 0), lista: objektLista(a, x.k), pris: x.perVisit }));
+    const visits = c.visits.map((x) => ({ hours: x.hours, trips: x.trips, objekt: a.rows.filter((r) => rowInVisit(r, x.k, c.maxVisits)).reduce((s, r) => s + r.qty, 0), lista: objektLista(a, x.k), pris: x.perVisit }));
     const besok = visits.map((_, i) => f.planering?.besok[i] ?? { vecka: null });
     out.push({ f, a, kund: a.customer.bestallare || f.name, adress: a.customer.anlAdress, avtalNr: a.customer.avtalNr, visits, plan: { filial: filialFor(f.planering?.filial, a.customer.anlAdress), besok } });
   }
@@ -26,7 +26,8 @@ function rows(store: Record<string, CustomerFolder>): Row[] {
 
 /** Objekt i besök k, t.ex. "3 st Tsp el, 21 st Vikport". */
 function objektLista(a: Avtal, k: number) {
-  return a.rows.filter((r) => r.visits >= k).map((r) => `${/^\s*\d+\s*st\b/i.test(r.name || "") ? "" : `${r.qty} st `}${r.name || "objekt"}${r.make && !r.name.toLowerCase().includes(r.make.toLowerCase()) ? ` (${r.make})` : ""}`).join(", ");
+  const max = calculate(a).maxVisits;
+  return a.rows.filter((r) => rowInVisit(r, k, max)).map((r) => `${/^\s*\d+\s*st\b/i.test(r.name || "") ? "" : `${r.qty} st `}${r.name || "objekt"}${r.make && !r.name.toLowerCase().includes(r.make.toLowerCase()) ? ` (${r.make})` : ""}`).join(", ");
 }
 
 const fmtH = (h: number) => h.toLocaleString("sv-SE", { maximumFractionDigits: 1 });

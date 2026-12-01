@@ -31,12 +31,15 @@ export function diffAvtal(prev: Avtal, next: Avtal): string[] {
     const o = before.get(r.id);
     if (!o) { out.push(`lade till ${r.qty} st ${r.name || "objekt"} (${r.visits} besök/år)`); continue; }
     if (o.name !== r.name) out.push(`bytte namn på objekt "${o.name}" till "${r.name}"`);
+    if ((o.besokNr ?? 1) !== (r.besokNr ?? 1)) out.push(`flyttade ${r.name || "objekt"} från besök ${o.besokNr ?? 1} till besök ${r.besokNr ?? 1}`);
     for (const [k, label, unit] of ROW) if (v(o[k]) !== v(r[k])) out.push(`ändrade ${label} på ${r.name || "objekt"} från ${v(o[k])}${o[k] ? unit : ""} till ${v(r[k])}${r[k] ? unit : ""}`);
   }
   for (const o of prev.rows) if (!after.has(o.id)) out.push(`tog bort ${o.qty} st ${o.name || "objekt"}`);
   const nums: [keyof Avtal, string, string][] = [["hourRate", "timpris", " kr"], ["tripFee", "framkörning", " kr"], ["discount", "rabatt på arbete", " %"], ["rabattTim", "timrabatt i prislistan", " %"], ["rabattMaterial", "materialrabatt", " %"]];
   for (const [k, label, unit] of nums) if (prev[k] !== next[k]) out.push(`ändrade ${label} från ${num(Number(prev[k] ?? 0))}${unit} till ${num(Number(next[k] ?? 0))}${unit}`);
   if ((prev.adjust ?? "") !== (next.adjust ?? "")) out.push(`ändrade utjämning från ${v(prev.adjust)} till ${v(next.adjust)}`);
+  const pa = prev.adjustBesok ?? {}, na = next.adjustBesok ?? {};
+  for (const k of [...new Set([...Object.keys(pa), ...Object.keys(na)])].sort((x, y) => Number(x) - Number(y))) if ((pa[k] ?? "").trim() !== (na[k] ?? "").trim()) out.push(`ändrade utjämning för besök ${k} från ${v((pa[k] ?? "").trim())} till ${v((na[k] ?? "").trim())}`);
   if (betalningstid(prev) !== betalningstid(next)) out.push(`ändrade betalningstid från "${betalningstid(prev)}" till "${betalningstid(next)}"`);
   if ((prev.avtalsform ?? "fast") !== (next.avtalsform ?? "fast")) out.push(`ändrade avtalsform från ${FORM[prev.avtalsform ?? "fast"]} till ${FORM[next.avtalsform ?? "fast"]}`);
   if (JSON.stringify(prev.show) !== JSON.stringify(next.show)) out.push("ändrade prisvisningen i avtalet");

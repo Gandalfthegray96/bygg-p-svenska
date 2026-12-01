@@ -11,6 +11,8 @@ export type ObjRow = {
   note: string;
   /** Serviceadress som objektet hör till (saknas = avtalets standardadress) */
   facilityId?: string;
+  /** Vilket besök ett objekt med 1 besök/år utförs vid (saknas = besök 1) */
+  besokNr?: number | undefined;
 };
 
 /** Serviceadress med egen identitet. Ett avtal kan omfatta flera. */
@@ -101,6 +103,8 @@ export type Avtal = {
   /** Avtalsspecifik betalningstid i Bilaga 2; saknas = originalvillkor. */
   betalningstid?: string;
   adjust: string;
+  /** Egen utjämning för ett visst besök (besöksnummer → belopp); tomt = den gemensamma utjämningen */
+  adjustBesok?: Record<string, string> | undefined;
   show: ShowPrices;
   /** fast = löpande FU-avtal (standard), garanti = 5-års garantiservice, lopande = löpande räkning */
   avtalsform?: "fast" | "garanti" | "lopande";
@@ -163,6 +167,20 @@ export function normalizeAvtal(a: Partial<Avtal> | null | undefined): Avtal {
   };
 }
 
+/** Ingår objektet i besök k? Objekt med 1 besök/år kan läggas på ett valt besök, annars gäller ≥ k besök/år. */
+export function rowInVisit(r: Pick<ObjRow, "visits" | "besokNr">, k: number, maxVisits: number): boolean {
+  const v = clampVisits(r.visits);
+  const nr = Math.round(Number(r.besokNr) || 1);
+  if (v === 1 && nr > 1 && nr <= maxVisits) return k === nr;
+  return v >= k;
+}
+
+/** Utjämningen för besök k: besökets egna belopp om det är ifyllt, annars den gemensamma. */
+export function adjustFor(a: Pick<Avtal, "adjust" | "adjustBesok">, k: number): number {
+  const own = a.adjustBesok?.[String(k)];
+  return own !== undefined && own.trim() !== "" ? parseAmount(own) : parseAmount(a.adjust);
+}
+
 /** Avtalets serviceadresser. Äldre avtal utan adresslista får en standardadress — sparad data ändras inte. */
 export function facilitiesOf(a: Avtal): Facility[] {
   if (Array.isArray(a.facilities) && a.facilities.length) return a.facilities;
@@ -201,8 +219,11 @@ export function parseAmount(s: string | number | null | undefined): number {
 export function indexera(a: Avtal, pct: number): Avtal {
   const f = 1 + (Number(pct) || 0) / 100;
   const r = (n: number) => Math.round(n * f * 100 + 1e-6) / 100;
-  const adj = parseAmount(a.adjust);
-  return { ...a, hourRate: r(a.hourRate), tripFee: r(a.tripFee), adjust: adj ? String(r(adj)).replace(".", ",") : a.adjust };
+  const up = (s: string) => { const adj = parseAmount(s); return adj ? String(r(adj)).replace(".", ",") : s; };
+  return {
+    ...a, hourRate: r(a.hourRate), tripFee: r(a.tripFee), adjust: up(a.adjust),
+    ...(a.adjustBesok ? { adjustBesok: Object.fromEntries(Object.entries(a.adjustBesok).map(([k, s]) => [k, up(s)])) } : {}),
+  };
 }
 
 export type VisitCalc = {
@@ -213,12 +234,15 @@ export type VisitCalc = {
   travel: number;
   laborGross: number;
   laborNet: number;
+  /** Utjämningen som gäller just detta besök */
+  adjust: number;
   perVisit: number;
 };
 
 /**
  * Central kalkyl: pris per servicebesök.
- * Besök k omfattar objekten med ≥ k besök/år. Pris per besök =
+ * Besök k omfattar objekten med ≥ k besök/år; objekt med 1 besök/år kan läggas på ett valt besök.
+ * Utjämningen kan anges gemensamt eller för ett enskilt besök. Pris per besök =
  * framkörning (per påbörjad 8 h) + arbete netto (rabatten gäller bara arbete) + utjämning.
  * Ett avtal gäller en adress, därför räknas framkörning per besök – inte per adress.
  */
@@ -229,16 +253,17 @@ export function calculate(a: Avtal) {
   const totalQty = a.rows.reduce((s, r) => s + Math.max(0, r.qty), 0);
   const maxVisits = rowVisits.reduce((m, v) => Math.max(m, v), 1);
   const adjust = parseAmount(a.adjust);
+  const inVisit = (i: number, k: number) => rowInVisit({ visits: rowVisits[i]!, besokNr: a.rows[i]!.besokNr }, k, maxVisits);
 
   const visits: VisitCalc[] = [];
   for (let k = 1; k <= maxVisits; k++) {
-    const minutes = rowMins.reduce((s, m, i) => (rowVisits[i]! >= k ? s + m : s), 0);
+    const minutes = rowMins.reduce((s, m, i) => (inVisit(i, k) ? s + m : s), 0);
     if (minutes <= 0) continue;
     const trips = Math.ceil(minutes / 480);
     const travel = trips * a.tripFee;
     const laborGross = (minutes / 60) * a.hourRate;
     const laborNet = laborGross * (1 - a.discount / 100);
-    visits.push({ k, minutes, hours: minutes / 60, trips, travel, laborGross, laborNet, perVisit: travel + laborNet + adjust });
+    visits.push({ k, minutes, hours: minutes / 60, trips, travel, laborGross, laborNet, adjust: adjustFor(a, k), perVisit: travel + laborNet + adjustFor(a, k) });
   }
 
   const perYear = visits.reduce((s, v) => s + v.perVisit, 0);
@@ -249,9 +274,8 @@ export function calculate(a: Avtal) {
     if (r.qty <= 0) return 0;
     let sum = 0;
     for (const v of visits) {
-      if (rowVisits[i]! < v.k) continue;
-      const visitMins = rowMins.reduce((s, m, j) => (rowVisits[j]! >= v.k ? s + m : s), 0);
-      if (visitMins > 0) sum += ((rowMins[i]! / visitMins) * v.perVisit) / r.qty;
+      if (!inVisit(i, v.k)) continue;
+      if (v.minutes > 0) sum += ((rowMins[i]! / v.minutes) * v.perVisit) / r.qty;
     }
     return sum;
   });

@@ -54,3 +54,4 @@
 - [x] Expresskalkyl (blixtikon) med 10 % rabatt timpris/material, "Öppna som fullt avtal"
 - [x] Huvudflik "Avtal" med underflikar (Kund, Försättsblad, Objekt, Pris, Granskning)
 - [x] Text under ikonerna i huvudmenyn
+- [x] Objekt med 1 besök/år väljer Besök 1 eller Besök 2; egen utjämning per besök under Pris.
